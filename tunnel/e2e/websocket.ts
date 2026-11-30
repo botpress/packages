@@ -112,3 +112,37 @@ export const testWebSocketUnsupported = async (port: number, _logger: Logger) =>
   tunnelTail.close()
   server.close()
 }
+
+/**
+ * A visitor frame whose ws_frame message would not fit within the tail's
+ * message limit closes that visitor with 1009 and leaves the tunnel open: an
+ * 80 MiB binary frame is about 107 MiB once encoded in base64.
+ */
+export const testWebSocketFrameTooLargeToRelay = async (port: number, _logger: Logger) => {
+  const server = await TunnelServer.new({ port })
+  const tunnelTail = await TunnelTail.new(`ws://localhost:${port}`, TUNNEL_ID)
+  tunnelTail.events.on('ws_open', (msg) => tunnelTail.acceptWebSocket(msg.id))
+
+  const head = server.getTunnel(TUNNEL_ID)
+  if (!head) throw new Error(`Tunnel ${TUNNEL_ID} not found`)
+  for (let i = 0; i < 50 && !head.supportsWebSockets; i++) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
+
+  let tunnelClosed = false
+  tunnelTail.events.on('close', () => {
+    tunnelClosed = true
+  })
+
+  const visitor = new WebSocket(`ws://localhost:${port}/${TUNNEL_ID}/large`)
+  const closed = new Promise<WebSocket.CloseEvent>((resolve) => visitor.addEventListener('close', resolve))
+  visitor.addEventListener('open', () => visitor.send(Buffer.alloc(80 * 1024 * 1024)))
+  const { code } = await closed
+
+  expect(String(code)).toBe('1009')
+  expect(String(tunnelClosed)).toBe('false')
+  expect(String(server.getTunnel(TUNNEL_ID) !== undefined)).toBe('true')
+
+  tunnelTail.close()
+  server.close()
+}

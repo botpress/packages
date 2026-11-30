@@ -35,6 +35,16 @@ const tests = [
     name: 'websocket-pending-cap',
     port: 9085,
     test: websocket.testWebSocketPendingCap
+  },
+  {
+    name: 'nodejs-large-response',
+    port: 9086,
+    test: nodejs.testLargeResponse
+  },
+  {
+    name: 'websocket-frame-too-large',
+    port: 9087,
+    test: websocket.testWebSocketFrameTooLargeToRelay
   }
 ]
 

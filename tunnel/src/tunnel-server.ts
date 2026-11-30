@@ -31,11 +31,12 @@ const MAX_PENDING_FRAMES = 64
 const MAX_PENDING_BYTES = 256 * 1024
 
 /**
- * Largest WebSocket message accepted from a tail or a visitor. A parsed message
- * holds about twice its size in memory, so this limit keeps one message under
- * about 100 MiB.
+ * Largest WebSocket message accepted from a tail or a visitor, the `ws` default.
+ * A tail relays the responses of a developer's local bot or integration, which
+ * the Bridge accepts at any size, so a lower limit closes tunnels whose
+ * responses the Bridge accepts from deployed runtimes.
  */
-const MAX_MESSAGE_BYTES = 48 * 1024 * 1024
+const MAX_MESSAGE_BYTES = 100 * 1024 * 1024
 
 /** Headers a bridged ws_open forwards to the tail (auth cookies, origin checks). */
 const FORWARDED_VISITOR_HEADERS = ['cookie', 'origin', 'user-agent', 'x-forwarded-for']

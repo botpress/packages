@@ -133,3 +133,33 @@ export const testInvalidRequest = async (port: number, logger: Logger) => {
 
   expect(code).toBe(CLOSE_CODES.INVALID_REQUEST_PAYLOAD)
 }
+
+/** A tail can answer with a 60 MiB response without closing the tunnel. */
+export const testLargeResponse = async (port: number, _logger: Logger) => {
+  const server = await TunnelServer.new({ port })
+  const tunnelTail = await TunnelTail.new(`ws://localhost:${port}`, TUNNEL_ID)
+  const largeResponseBody = 'a'.repeat(60 * 1024 * 1024)
+
+  tunnelTail.events.on('request', (request) => {
+    tunnelTail.send({ requestId: request.id, status: 200, headers: {}, body: largeResponseBody })
+  })
+
+  const tunnelHead = server.getTunnel(TUNNEL_ID)
+  if (!tunnelHead) {
+    throw new Error(`Tunnel ${TUNNEL_ID} not found`)
+  }
+
+  const responsePromise = new Promise<TunnelResponse>((resolve) => tunnelHead.events.once('response', resolve))
+  const tunnelClosedPromise = tunnelTail.wait().then(() => {
+    throw new Error('Tunnel closed')
+  })
+
+  tunnelHead.send({ id: REQUEST_ID, method: 'GET', path: '/large', headers: {} })
+
+  const response = await Promise.race([responsePromise, tunnelClosedPromise])
+
+  tunnelTail.close()
+  server.close()
+
+  expect(response.body?.length).toBe(largeResponseBody.length)
+}

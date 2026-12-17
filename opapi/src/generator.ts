@@ -3,22 +3,13 @@ import fslib from 'fs'
 import chalk from 'chalk'
 import _ from 'lodash'
 import { VError } from 'verror'
-import { defaultResponseStatus, invalidLine, tsFileHeader } from './const'
-import { appendHeaders, initDirectory, removeLineFromFiles, saveFile } from './file'
-import {
-  GenerateHandlerProps,
-  generateClientCode,
-  generateDefinition,
-  generateHandlers,
-  generateTypes,
-  runOpenApiCodeGenerator,
-  clientNode,
-} from './generators'
+import { defaultResponseStatus, tsFileHeader } from './const'
+import { appendHeaders, initDirectory, saveFile } from './file'
+import { GenerateHandlerProps, generateDefinition, generateHandlers, generateTypes, clientNode } from './generators'
 import { generateErrors } from './generators/errors'
 import { generateOpenapiTypescript } from './generators/openapi-typescript'
 import { schemaIsEmptyObject } from './jsonschema'
 import log from './log'
-import type { OpenApiPostProcessors } from './opapi'
 import { createOpenapi } from './openapi'
 import {
   DefaultState,
@@ -102,54 +93,6 @@ export const generateServer = async (state: State<string, string, string>, dir: 
   log.info('')
 }
 
-export const generateClientWithOpenapiGenerator = async (
-  state: State<string, string, string>,
-  dir = '.',
-  openApiGeneratorEndpoint: string,
-  postProcessors?: OpenApiPostProcessors,
-) => {
-  initDirectory(dir)
-
-  log.info('Generating OpenAPI content')
-  const openapi = createOpenapi(state)
-  const openapiSpecString = openapi.getSpecAsJson()
-  const openapiSpec = JSON.parse(openapiSpecString)
-  log.info('')
-
-  log.info('Running OpenAPI code generator')
-  await runOpenApiCodeGenerator(dir, openApiGeneratorEndpoint, openapiSpec, postProcessors?.apiCode)
-  log.info('')
-
-  log.info('Generating client code')
-  const clientCode = generateClientCode({
-    operations: Object.entries(state.operations).map(([name, operation]) =>
-      mapOperationPropsToHandlerProps(name, operation),
-    ),
-  })
-  log.info('')
-
-  log.info('Generating error types')
-  if (!state.errors || state.errors.length === 0) {
-    throw new VError('No errors defined')
-  }
-
-  const errorsCode = generateErrors(state.errors)
-  log.info('')
-
-  log.info('Saving generated files')
-  saveFile(dir, 'client.ts', clientCode)
-  saveFile(dir, 'errors.ts', errorsCode)
-  log.info('')
-
-  log.info(`Appending header to typescript files in ${chalk.blue(dir)}`)
-  appendHeaders(dir, tsFileHeader)
-  log.info('')
-
-  log.info('Removing invalid line from typescript files')
-  removeLineFromFiles(dir, invalidLine)
-  log.info('')
-}
-
 export const generateClientWithOpapi = async (state: State<string, string, string>, dir: string) => {
   initDirectory(dir)
 
@@ -194,10 +137,6 @@ export function generateErrorsFile(errors: ApiError[], dir = '.') {
 
   log.info(`Appending header to typescript files in ${chalk.blue(dir)}`)
   appendHeaders(dir, tsFileHeader)
-  log.info('')
-
-  log.info('Removing invalid line from typescript files')
-  removeLineFromFiles(dir, invalidLine)
   log.info('')
 }
 

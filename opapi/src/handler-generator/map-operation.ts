@@ -22,10 +22,9 @@ const _mapOptionalParameter = (p: OptionalParam, s: utils.JsonSchemaBuilder): JS
     schema = s.enum(...p.enum)
   } else if (p.type === 'string') {
     schema = s.string()
-  } else if (p.type === 'string[]' && p.enum) {
-    schema = s.array(s.enum(...p.enum))
   } else if (p.type === 'string[]') {
-    schema = s.array(s.string())
+    const items = p.enum ? s.enum(...p.enum) : s.string()
+    schema = { ...s.array(items), ...(p.maxItems !== undefined && { maxItems: p.maxItems }) }
   } else if (p.type === 'boolean') {
     schema = s.boolean()
   } else if (p.type === 'number') {

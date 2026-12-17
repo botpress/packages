@@ -7,6 +7,68 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-17
+
+### Added
+
+- `capRecordSize({ schema, maxKeys })` returns a record schema that refuses more than `maxKeys` entries with one error, before reading any entry. The spec and the request schemas of the generated handler state that limit as `maxProperties`. The zod code `exportZodSchemas` writes leaves it out, because `json-schema-to-zod` does not convert `maxProperties`.
+- A `string[]` query parameter takes an optional `maxItems`, which is written into the spec and into the request schema of the generated handler. `addOperation` throws an error when it is not a whole number of 0 or more, and `capRecordSize` does the same for its `maxKeys`.
+- The spec states the number of keys of a record whose keys come from an enum, such as `z.record(z.enum(['a', 'b']), z.string())`, as its `maxProperties`. A lower cap set with `capRecordSize` replaces it. Records made with `z.looseRecord` and records inside `z.intersection` are left as they are, because they accept keys outside the enum.
+- opapi checks that `capRecordSize` works with the installed version of zod each time it converts a schema. When it does not, opapi throws an error that names the version, and generates no spec.
+
+### Changed
+
+- **Breaking**: `addOperation` throws an error when the request body contains an array without `maxItems` or a record without `maxProperties`. Query parameters and headers are not checked, since the length limit servers put on a request's URL and headers already keeps them short. The error lists every such array and record with its path in the request body, such as `orders[].tags`. Arrays take a cap with `.max()`, and records with `capRecordSize`, including records made with `z.looseRecord`. A record whose keys come from an enum needs no cap, unless it is a loose record or inside an intersection. Objects open to any key (`additionalProperties: true`) and `z.any()` are not refused. The `allowUncappedRequestArraysAndRecords` option turns this check off for a whole spec or for one operation:
+
+  ```ts
+  import { capRecordSize, OpenApi } from '@bpinternal/opapi'
+  import { z } from 'zod'
+
+  const metadata = {
+    title: 'Orders API',
+    description: 'API that manages orders',
+    server: 'https://api.example.com',
+    version: '1.0.0',
+  }
+
+  const api = new OpenApi({ metadata })
+
+  api.addOperation({
+    name: 'createOrder',
+    description: 'Creates an order',
+    method: 'post',
+    path: '/orders',
+    requestBody: {
+      description: 'Order to create',
+      schema: z.object({
+        lines: z.array(z.string()).max(100),
+        tags: capRecordSize({ schema: z.record(z.string(), z.string()), maxKeys: 50 }),
+      }),
+    },
+    response: { description: 'Created order', schema: z.object({ id: z.string() }) },
+  })
+
+  // Turns the check off for one operation:
+  api.addOperation({
+    name: 'importOrders',
+    description: 'Imports orders',
+    method: 'post',
+    path: '/orders/import',
+    allowUncappedRequestArraysAndRecords: true,
+    requestBody: { description: 'Orders to import', schema: z.object({ orderIds: z.array(z.string()) }) },
+    response: { description: 'Result of the import', schema: z.object({}) },
+  })
+
+  // Turns the check off for a whole spec:
+  const uncheckedApi = new OpenApi({ metadata }, { allowUncappedRequestArraysAndRecords: true })
+  ```
+
+- **Breaking**: `maxItems` and `maxProperties` are left out of the responses and the models of the spec. An array of fixed length, such as a tuple, keeps its `maxItems`, so the spec states its length. Because the other caps are left out of models, a request body that uses `getModelRef` with a model containing a record or an array of variable length is refused unless the operation or the spec opts out.
+
+### Removed
+
+- **Breaking**: the `openapi-generator` client generator is removed from `exportClient`, along with its `endpoint` and `postProcessors` options and the `CodePostProcessor` and `OpenApiPostProcessors` types. `exportClient(dir, { generator: 'opapi' })` generates the client instead, without calling a remote service. The generated client sends its requests through an HTTP client that the caller provides, such as an axios instance. `axios` and `decompress` are no longer dependencies of opapi.
+
 ## [3.0.0] - 2026-11-24
 
 ### Changed

@@ -105,6 +105,7 @@ export const getMockApi = () => {
 
   api.addOperation({
     name: 'postFoo',
+    allowUncappedRequestArraysAndRecords: true,
     description: 'Post a foo',
     method: 'post',
     path: '/foos/{id}',
@@ -130,6 +131,7 @@ export const getMockApi = () => {
 
   api.addOperation({
     name: 'addNested',
+    allowUncappedRequestArraysAndRecords: true,
     description: 'Post a nested',
     method: 'post',
     path: '/nested/{id}',

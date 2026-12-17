@@ -1,7 +1,6 @@
 import type { SchemaObject } from 'openapi3-ts'
 import type { z } from 'zod'
 import {
-  generateClientWithOpenapiGenerator,
   generateClientWithOpapi,
   generateErrorsFile,
   generateOpenapi,
@@ -46,14 +45,6 @@ export class OpenApi<SchemaName extends string, DefaultParameterName extends str
   }
 
   exportClient(dir: string, options: GenerateClientOptions & ExportStateOptions) {
-    if (options.generator === 'openapi-generator') {
-      return generateClientWithOpenapiGenerator(
-        applyExportOptions(this._state, options),
-        dir,
-        options.endpoint,
-        options.postProcessors,
-      )
-    }
     if (options.generator === 'opapi') {
       return generateClientWithOpapi(applyExportOptions(this._state, options), dir)
     }
@@ -85,23 +76,7 @@ export class OpenApi<SchemaName extends string, DefaultParameterName extends str
   }
 }
 
-export type CodePostProcessor = (code: string) => Promise<string> | string
-
-export type OpenApiPostProcessors = {
-  apiCode: CodePostProcessor
-}
-
-export type GenerateClientOptions = (
-  | {
-      generator: 'openapi-generator'
-      endpoint: string
-      postProcessors?: OpenApiPostProcessors
-    }
-  | {
-      generator: 'opapi'
-    }
-) &
-  ExportStateOptions
+export type GenerateClientOptions = { generator: 'opapi' } & ExportStateOptions
 
 export type SchemaOf<O extends OpenApi<any, any, any>> =
   O extends OpenApi<infer Skema, infer _Param, infer _Sexion> ? Skema : never

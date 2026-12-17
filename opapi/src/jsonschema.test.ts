@@ -1,5 +1,5 @@
 import { JSONSchema7 } from 'json-schema'
-import { describe, it, test, expect } from 'vitest'
+import { afterEach, describe, it, test, expect, vi } from 'vitest'
 import { z } from 'zod'
 import {
   generateSchemaFromZod,
@@ -228,6 +228,51 @@ test('replaceOneOfWithAnyOf', () => {
 })
 
 describe.sequential(generateSchemaFromZod, () => {
+  it.each([
+    {
+      case: 'a record with enum keys as holding at most one property per key',
+      field: z.record(z.enum(['colour', 'size']), z.string()),
+      expected: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+        required: ['colour', 'size'],
+        maxProperties: 2,
+      },
+    },
+    {
+      case: 'a partial record with enum keys as holding at most one property per key',
+      field: z.partialRecord(z.enum(['colour', 'size']), z.string()),
+      expected: { type: 'object', additionalProperties: { type: 'string' }, maxProperties: 2 },
+    },
+    {
+      case: 'a record with enum keys with the maxProperties its metadata sets',
+      field: z.partialRecord(z.enum(['colour', 'size']), z.string()).meta({ maxProperties: 1 }),
+      expected: { type: 'object', additionalProperties: { type: 'string' }, maxProperties: 1 },
+    },
+    {
+      case: 'a loose record with enum keys without a cap, because it accepts other keys',
+      field: z.looseRecord(z.enum(['colour', 'size']), z.string()),
+      expected: { type: 'object', additionalProperties: { type: 'string' }, required: ['colour', 'size'] },
+    },
+    {
+      case: 'an intersection of records with enum keys without a cap, because it accepts the keys of both',
+      field: z.intersection(
+        z.partialRecord(z.enum(['colour', 'size']), z.string()),
+        z.partialRecord(z.enum(['material', 'weight']), z.string()),
+      ),
+      expected: { type: 'object', additionalProperties: { type: 'string' } },
+    },
+  ] as const)('writes $case', ({ field, expected }) => {
+    // Arrange
+    const schema = z.object({ value: field })
+
+    // Act
+    const jsonSchema = generateSchemaFromZod(schema)
+
+    // Assert
+    expect(jsonSchema.properties?.value).toStrictEqual(expected)
+  })
+
   it('documents in an output schema the value a prefault field takes when absent', () => {
     // Arrange
     const schema = z.object({
@@ -359,5 +404,68 @@ describe.sequential(generateSchemaFromZod, () => {
 
     // Assert
     expect(jsonSchema.properties?.value).toMatchObject({ default: { allOf: ['maple'] }, example: { allOf: ['oak'] } })
+  })
+})
+
+describe.sequential('generateSchemaFromZod with a zod that breaks capRecordSize', () => {
+  const ORDER_OPERATION = {
+    name: 'getOrder',
+    description: 'Gets an order',
+    method: 'get',
+    path: '/order',
+    response: { description: 'The order', schema: z.object({ id: z.string() }) },
+  } as const
+
+  const ORDERS_API_METADATA = {
+    title: 'Orders API',
+    description: 'API that manages orders',
+    server: 'https://orders.botpress.invalid',
+    version: '1.0.0',
+  }
+
+  const EXPECTED_ERROR =
+    /^`capRecordSize` does not work with the installed zod 4\.\d+\.\d+, so opapi generates no spec\./
+
+  afterEach(() => {
+    vi.doUnmock('zod')
+    vi.resetModules()
+  })
+
+  it('refuses to add an operation when zod does not describe a capped record', async () => {
+    // Arrange
+    vi.resetModules()
+    vi.doMock('zod', async (importOriginal) => {
+      const zod = await importOriginal<typeof import('zod')>()
+
+      return { ...zod, z: { ...zod.z, toJSONSchema: () => ({}) } }
+    })
+
+    const { OpenApi } = await import('./index')
+    const api = new OpenApi({ metadata: ORDERS_API_METADATA })
+
+    // Act
+    const act = () => api.addOperation(ORDER_OPERATION)
+
+    // Assert
+    expect(act).toThrow(EXPECTED_ERROR)
+  })
+
+  it('refuses to add an operation when zod reads the entries of a capped record without counting them', async () => {
+    // Arrange
+    vi.resetModules()
+    vi.doMock('zod', async (importOriginal) => {
+      const zod = await importOriginal<typeof import('zod')>()
+
+      return { ...zod, z: { ...zod.z, custom: () => zod.z.custom(() => true) } }
+    })
+
+    const { OpenApi } = await import('./index')
+    const api = new OpenApi({ metadata: ORDERS_API_METADATA })
+
+    // Act
+    const act = () => api.addOperation(ORDER_OPERATION)
+
+    // Assert
+    expect(act).toThrow(EXPECTED_ERROR)
   })
 })

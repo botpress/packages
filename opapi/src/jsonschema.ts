@@ -1,8 +1,11 @@
 import { JSONSchema7, JSONSchema7Definition } from 'json-schema'
 import type { SchemaObject } from 'openapi3-ts'
 import { z } from 'zod'
+import { capRecordSize } from './cap-record-size'
+import { countAllowedRecordKeys } from './count-allowed-record-keys'
 import { removeFromArray } from './util'
 import _ from 'lodash'
+import VError from 'verror'
 
 export type GenerateSchemaFromZodOpts = {
   useOutput?: boolean
@@ -12,14 +15,14 @@ export type GenerateSchemaFromZodOpts = {
 export type JsonSchema = JSONSchema7
 export type NullableJsonSchema = JSONSchema7 & { nullable?: boolean }
 
-const KEYS_HOLDING_SCHEMA_MAPS = new Set([
+export const KEYS_HOLDING_SCHEMA_MAPS = new Set([
   'properties',
   'patternProperties',
   'definitions',
   '$defs',
   'dependentSchemas',
 ])
-const KEYS_HOLDING_SCHEMAS = new Set([
+export const KEYS_HOLDING_SCHEMAS = new Set([
   'items',
   'prefixItems',
   'additionalItems',
@@ -36,12 +39,58 @@ const KEYS_HOLDING_SCHEMAS = new Set([
 ])
 
 export const generateSchemaFromZod = (zodSchema: z.ZodType, opts?: GenerateSchemaFromZodOpts) => {
+  _throwIfZodBreaksCapRecordSize()
+
+  return _convertZodSchema({ zodSchema, opts })
+}
+
+/**
+ * Throws an error when the installed zod breaks `capRecordSize`, which relies
+ * on a part of zod that its maintainers may change in any release. Without this
+ * check, the spec would describe a capped record as accepting any value.
+ */
+const _throwIfZodBreaksCapRecordSize = () => {
+  if (_doesCapRecordSizeWork()) {
+    return
+  }
+
+  const { major, minor, patch } = z.core.version
+
+  throw new VError(
+    `\`capRecordSize\` does not work with the installed zod ${major}.${minor}.${patch}, so opapi generates no spec. Install a zod version that this version of opapi supports.`,
+  )
+}
+
+const _doesCapRecordSizeWork = () => {
+  try {
+    const cappedRecord = capRecordSize({ schema: z.record(z.string(), z.number()), maxKeys: 1 })
+    const jsonSchema = _convertZodSchema({ zodSchema: cappedRecord })
+    const issues = cappedRecord.safeParse({ a: 'x', b: 'y' }).error?.issues
+    const describesRecord = _.isMatch(jsonSchema, {
+      type: 'object',
+      additionalProperties: { type: 'number' },
+      maxProperties: 1,
+    })
+    const countsEntriesBeforeReadingThem = issues?.length === 1 && issues[0]?.code === 'custom'
+
+    return describesRecord && countsEntriesBeforeReadingThem
+  } catch {
+    return false
+  }
+}
+
+const _convertZodSchema = ({ zodSchema, opts }: { zodSchema: z.ZodType; opts?: GenerateSchemaFromZodOpts }) => {
   const jsonSchema = z.toJSONSchema(zodSchema, {
     target: 'openapi-3.0',
     io: opts?.useOutput ? 'output' : 'input',
     unrepresentable: 'any',
-    override: ({ zodSchema: zodNode, jsonSchema: jsonNode }) =>
-      _overrideJsonSchema({ zodSchema: zodNode, jsonSchema: jsonNode, isOutputSchema: opts?.useOutput === true }),
+    override: ({ zodSchema: zodNode, jsonSchema: jsonNode, path }) =>
+      _overrideJsonSchema({
+        zodSchema: zodNode,
+        jsonSchema: jsonNode,
+        isOutputSchema: opts?.useOutput === true,
+        isIntersectionMember: path[path.length - 2] === 'allOf',
+      }),
   }) as SchemaObject
   const unwrappedSchema = _unwrapSingleAllOf(jsonSchema) as SchemaObject
   formatJsonSchema(unwrappedSchema, opts?.allowUnions ?? false)
@@ -89,6 +138,21 @@ export const mapJsonSchemaNodes = ({
 }
 
 /**
+ * Omits `maxItems` and `maxProperties` from a copy of `schema`, except the
+ * `maxItems` of an array of fixed length, such as a tuple, which states that
+ * length.
+ */
+export const omitSizeCaps = (schema: SchemaObject) =>
+  mapJsonSchemaNodes({
+    schema,
+    mapNode: (node) => {
+      const hasFixedLength = node.minItems === node.maxItems
+
+      return _.omit(node, hasFixedLength ? ['maxProperties'] : ['maxItems', 'maxProperties'])
+    },
+  }) as SchemaObject
+
+/**
  * Rewrites, in place, the JSON schema zod generates for one zod schema:
  * - a schema returned by `getModelRef` carries a `$ref` in its metadata, and
  *   becomes that reference alone so the component is not inlined;
@@ -100,6 +164,9 @@ export const mapJsonSchemaNodes = ({
  * - a property typed `z.any()` or `z.unknown()` is optional, as zod 3 inferred;
  * - `.int()` adds no bounds beyond the ones the caller set;
  * - an object that accepts unknown keys has `additionalProperties: true`;
+ * - a record whose key schema lists its keys, such as an enum, has at most that
+ *   many properties, unless it is a member of an intersection, whose other
+ *   members can accept more keys;
  * - in an output schema, the default of a field with a `.prefault()` is the
  *   value the schema produces when the field is absent, which zod leaves out
  *   because a prefault value is an input.
@@ -108,10 +175,12 @@ const _overrideJsonSchema = ({
   zodSchema,
   jsonSchema,
   isOutputSchema,
+  isIntersectionMember,
 }: {
   zodSchema: unknown
   jsonSchema: Record<string, unknown>
   isOutputSchema: boolean
+  isIntersectionMember: boolean
 }) => {
   const typedZodSchema = zodSchema as z.ZodType
   const metadata = z.globalRegistry.get(typedZodSchema)
@@ -161,6 +230,14 @@ const _overrideJsonSchema = ({
   if (typedZodSchema._zod.def.type === 'object' && Array.isArray(jsonSchema.required)) {
     const shape = (typedZodSchema as z.ZodObject).shape
     jsonSchema.required = jsonSchema.required.filter((key) => !_isAnyOrUnknown(shape[key]))
+  }
+
+  if (typedZodSchema._zod.def.type === 'record' && !isIntersectionMember) {
+    const allowedKeyCount = countAllowedRecordKeys(typedZodSchema as z.ZodRecord)
+
+    if (allowedKeyCount !== undefined) {
+      jsonSchema.maxProperties ??= allowedKeyCount
+    }
   }
 
   const { additionalProperties } = jsonSchema

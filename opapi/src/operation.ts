@@ -1,5 +1,5 @@
 import { VError } from 'verror'
-import { generateSchemaFromZod } from './jsonschema'
+import { generateSchemaFromZod, omitSizeCaps } from './jsonschema'
 import { schema } from './opapi'
 import { objects } from './objects'
 import {
@@ -10,6 +10,7 @@ import {
   isOperationWithBodyProps,
   mapParameter,
 } from './state'
+import { throwIfUncappedArraysOrRecords } from './throw-if-uncapped-arrays-or-records'
 import { formatBodyName, formatResponseName, isAlphanumeric } from './util'
 
 export const addOperation = <
@@ -18,7 +19,10 @@ export const addOperation = <
   SectionName extends string,
 >(
   state: State<SchemaName, DefaultParameterName, SectionName>,
-  operationProps: Operation<DefaultParameterName, SectionName, string, 'zod-schema'>,
+  {
+    allowUncappedRequestArraysAndRecords,
+    ...operationProps
+  }: Operation<DefaultParameterName, SectionName, string, 'zod-schema'>,
 ) => {
   const { name } = operationProps
   const responseName = formatResponseName(name)
@@ -49,9 +53,11 @@ export const addOperation = <
   const response = {
     description: operationProps.response.description,
     status: operationProps.response.status,
-    schema: generateSchemaFromZod(
-      schema(operationProps.response.schema, { title: responseName, format: operationProps.response.format }),
-      state.options,
+    schema: omitSizeCaps(
+      generateSchemaFromZod(
+        schema(operationProps.response.schema, { title: responseName, format: operationProps.response.format }),
+        state.options,
+      ),
     ),
   }
 
@@ -82,6 +88,17 @@ export const addOperation = <
   }
 
   validateParametersInPath(path, parameters)
+
+  const checksRequestBodyCaps =
+    !state.options?.allowUncappedRequestArraysAndRecords && !allowUncappedRequestArraysAndRecords
+
+  if (checksRequestBodyCaps && isOperationWithBodyProps(operation)) {
+    throwIfUncappedArraysOrRecords({
+      errorIntroduction: `Operation ${name} accepts arrays or records of any size. Cap each array with \`.max()\` and each record with \`capRecordSize\`, or set \`allowUncappedRequestArraysAndRecords\` on the operation or in the options of the spec:`,
+      requestBodySchema: operation.requestBody.schema,
+      models: state.schemas,
+    })
+  }
 
   state.operations[name] = operation
 

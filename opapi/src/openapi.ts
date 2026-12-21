@@ -131,6 +131,7 @@ export const createOpenapi = <
                   type: 'string',
                   enum: parameter.enum,
                 },
+                ...(parameter.maxItems !== undefined && { maxItems: parameter.maxItems }),
               },
             })
             break

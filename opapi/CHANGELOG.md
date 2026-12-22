@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-21
+
+### Security
+
+- Updated `axios` to `1.22.0` and `lodash` to `^4.18.1`, which fix their known vulnerabilities.
+
 ## [3.0.0] - 2026-11-24
 
 ### Changed

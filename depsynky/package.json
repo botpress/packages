@@ -1,6 +1,6 @@
 {
   "name": "@bpinternal/depsynky",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "CLI to synchronize dependencies across a pnpm mono-repo",
   "main": "dist/index.js",
   "repository": {
@@ -19,13 +19,13 @@
   "author": "Botpress, Inc.",
   "license": "MIT",
   "dependencies": {
-    "@bpinternal/yargs-extra": "^0.0.20",
+    "@bpinternal/yargs-extra": "^0.0.21",
     "chalk": "^4.1.2",
-    "glob": "^9.3.4",
+    "glob": "^14.0.9",
     "prettier": "^2.8.1",
     "prompts": "^2.4.2",
-    "semver": "^7.5.1",
-    "yaml": "^2.3.1"
+    "semver": "^7.8.6",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.16.4",
@@ -33,14 +33,14 @@
     "@types/prettier": "^2.7.3",
     "@types/prompts": "^2.0.14",
     "@types/semver": "^7.3.11",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "picomatch": "^4.0.4",
     "ts-node": "^10.9.1",
     "typescript": "^4.9.4",
-    "vitest": "^3.0.7"
+    "vitest": "^4.1.12"
   },
   "engines": {
-    "node": ">=16.0.0",
+    "node": ">=18.0.0",
     "pnpm": "8.6.2"
   },
   "packageManager": "pnpm@8.6.2"

@@ -2,6 +2,12 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to semantic versioning.
 
+## [0.0.22] - 2026-12-21
+
+### Security
+
+- Raised `lodash` to `^4.18.1`, which fixes its known vulnerabilities.
+
 ## [0.0.21] - 2025-07-18
 
 ### Changed

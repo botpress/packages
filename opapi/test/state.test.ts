@@ -137,7 +137,7 @@ describe('openapi generator with unions allowed', () => {
   })
 
   it('should allow unions in request body when adding an operation', async () => {
-    const api = new OpenApi({ metadata, sections }, opts)
+    const api = new OpenApi({ metadata, sections }, { ...opts, allowUncappedRequestArraysAndRecords: true })
     api.addOperation({
       name: 'createTree',
       description: 'Create a tree',

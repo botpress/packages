@@ -4,13 +4,21 @@ import { z } from 'zod'
 import { schema } from './opapi'
 import type { PathParams } from './path-params'
 import { isAlphanumeric, isCapitalAlphabetical, uniqueBy } from './util'
-import { generateSchemaFromZod } from './jsonschema'
+import { generateSchemaFromZod, omitSizeCaps } from './jsonschema'
 import { objects } from './objects'
+import { throwIfInvalidSizeLimit } from './throw-if-invalid-size-limit'
 
 type SchemaType = 'zod-schema' | 'json-schema'
 type SchemaOfType<T extends SchemaType> = T extends 'zod-schema' ? z.ZodType : SchemaObject
 
-export type Options = { allowUnions: boolean }
+export type Options = {
+  allowUnions: boolean
+  /**
+   * Opt-out, for every operation, from the rule that arrays of a request body
+   * have `maxItems` and its records have `maxProperties`.
+   */
+  allowUncappedRequestArraysAndRecords?: boolean
+}
 const DEFAULT_OPTIONS: Options = { allowUnions: false }
 
 export type State<SchemaName extends string, DefaultParameterName extends string, SectionName extends string> = {
@@ -105,6 +113,7 @@ export type QueryParameterStringArray = BaseParameter & {
   type: 'string[]'
   required?: boolean
   enum?: string[]
+  maxItems?: number
   in: 'query'
 }
 
@@ -225,6 +234,11 @@ type BaseOperationProps<
   tags?: string[]
   // If an operation is deprecated
   deprecated?: boolean
+  /**
+   * Opt-out, for this operation, from the rule that arrays of its request body
+   * have `maxItems` and its records have `maxProperties`.
+   */
+  allowUncappedRequestArraysAndRecords?: boolean
 }
 
 export type CreateStateProps<
@@ -287,7 +301,7 @@ export function createState<SchemaName extends string, DefaultParameterName exte
 
     schemas[name] = {
       section: schemaEntry.section,
-      schema: generateSchemaFromZod(schemaEntry.schema, options),
+      schema: omitSizeCaps(generateSchemaFromZod(schemaEntry.schema, options)),
     }
     refs.schemas[name] = true
   })
@@ -339,6 +353,10 @@ export function getRef(state: State<string, string, string>, type: ComponentType
 }
 
 export const mapParameter = (param: Parameter<'zod-schema'>): Parameter<'json-schema'> => {
+  if (param.type === 'string[]' && param.maxItems !== undefined) {
+    throwIfInvalidSizeLimit({ limit: param.maxItems, limitName: 'The `maxItems` of a `string[]` query parameter' })
+  }
+
   if ('schema' in param) {
     return {
       ...param,

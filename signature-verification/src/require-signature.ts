@@ -13,7 +13,11 @@ type UnauthorizedResponse = {
 
 const UNAUTHORIZED_STATUS = 401
 
-const _parseSigningSecrets = (commaSeparatedSecrets: string): string[] => {
+const _parseSigningSecrets = (commaSeparatedSecrets: string | undefined): string[] => {
+  if (commaSeparatedSecrets === undefined) {
+    throw new Error('BP_SIGNING_SECRETS is not set. It must contain the signing secrets of the bot or integration')
+  }
+
   const signingSecrets = commaSeparatedSecrets.split(',').map((secret) => secret.trim())
 
   if (signingSecrets.includes('')) {
@@ -28,11 +32,10 @@ const _parseSigningSecrets = (commaSeparatedSecrets: string): string[] => {
  * receives requests signed by Botpress. Any other request gets a 401 response.
  *
  * The signing secrets come from the `BP_SIGNING_SECRETS` environment variable,
- * separated by commas. When the variable is not set, the handler receives every
- * request, because Botpress does not sign the requests it sends to development
- * bots and integrations.
+ * separated by commas. The `bp dev` command sets the variable for development
+ * bots and integrations, starting with version 7.2.0 of the Botpress CLI.
  *
- * @throws When `BP_SIGNING_SECRETS` is set but contains an empty secret.
+ * @throws When `BP_SIGNING_SECRETS` is not set or contains an empty secret.
  *
  * @example
  * ```typescript
@@ -44,13 +47,7 @@ const _parseSigningSecrets = (commaSeparatedSecrets: string): string[] => {
 export const requireSignature = <TRequest extends SignedRequest, TResponse>(
   handler: (request: TRequest) => Promise<TResponse>
 ): ((request: TRequest) => Promise<TResponse | UnauthorizedResponse>) => {
-  const commaSeparatedSecrets = globalThis.process.env['BP_SIGNING_SECRETS']
-
-  if (commaSeparatedSecrets === undefined) {
-    return handler
-  }
-
-  const signingSecrets = _parseSigningSecrets(commaSeparatedSecrets)
+  const signingSecrets = _parseSigningSecrets(globalThis.process.env['BP_SIGNING_SECRETS'])
   const signatureVerifier = createSignatureVerifier({ sharedSecrets: signingSecrets })
 
   return async (request) => {

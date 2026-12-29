@@ -63,6 +63,22 @@ using verifier = createSignatureVerifier({
 
 Secrets are tried in order until a match is found.
 
+### Bots and Integrations Built with the Botpress SDK
+
+`requireSignature` wraps the handler of a self-hosted bot or integration. A request that Botpress did not sign gets a 401 response and never reaches the handler:
+
+```typescript
+import { serve } from '@botpress/sdk'
+import { requireSignature } from '@bpinternal/signature-verification'
+import * as bp from '.botpress'
+
+class SignedIntegration extends bp.Integration {
+  public override readonly start = (port?: number) => serve(requireSignature(this.handler), port)
+}
+```
+
+The signing secrets come from the `BP_SIGNING_SECRETS` environment variable, separated by commas. When the variable is not set, every request reaches the handler, because Botpress does not sign the requests it sends to development bots and integrations.
+
 ### Express Middleware Example
 
 ```typescript

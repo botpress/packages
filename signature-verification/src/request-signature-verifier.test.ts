@@ -169,7 +169,7 @@ describe.concurrent(createSignatureVerifier, () => {
 
     it('should return false when crypto verification throws error', async () => {
       const { secret, rawRequestBody, timestamp } = _getMocks()
-      const hashWithInvalidBase64 = '===========AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+      const hashWithInvalidBase64 = '!'.repeat(43)
       const signatureHeaderValue = `${timestamp},${hashWithInvalidBase64}`
 
       using verifier = createSignatureVerifier({ sharedSecrets: [secret] })

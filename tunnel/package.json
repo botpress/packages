@@ -1,6 +1,6 @@
 {
   "name": "@bpinternal/tunnel",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Tunneling logic for client and server",
   "main": "./dist/index.cjs",
   "browser": "./dist/index.mjs",
@@ -25,7 +25,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@bpinternal/log4bot": "0.0.29",
+    "@bpinternal/log4bot": "0.0.30",
     "@bpinternal/yargs-extra": "0.0.21",
     "@types/lodash": "^4.14.195",
     "@types/node": "^22.16.4",

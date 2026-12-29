@@ -77,7 +77,7 @@ class SignedIntegration extends bp.Integration {
 }
 ```
 
-The signing secrets come from the `BP_SIGNING_SECRETS` environment variable, separated by commas. When the variable is not set, every request reaches the handler, because Botpress does not sign the requests it sends to development bots and integrations.
+The signing secrets come from the `BP_SIGNING_SECRETS` environment variable, separated by commas. When the variable is not set, `requireSignature` throws an error, so the server does not start. The `bp dev` command sets the variable for development bots and integrations, starting with version 7.2.0 of the Botpress CLI.
 
 ### Express Middleware Example
 

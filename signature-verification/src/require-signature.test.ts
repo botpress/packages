@@ -73,20 +73,18 @@ describe.sequential(requireSignature, () => {
     expect(handledRequests).toStrictEqual([request])
   })
 
-  it('hands over an unsigned request when no signing secret is configured', async () => {
+  it('throws when the signing secrets are not set', () => {
     // Arrange
     // oxlint-disable-next-line unicorn/no-useless-undefined
     vi.stubEnv('BP_SIGNING_SECRETS', undefined)
 
-    const { handledRequests, handler } = createRecordingHandler()
-    const request = buildRequest()
+    const { handler } = createRecordingHandler()
 
     // Act
-    const response = await requireSignature(handler)(request)
+    const act = () => requireSignature(handler)
 
     // Assert
-    expect(response).toStrictEqual({ status: 200 })
-    expect(handledRequests).toStrictEqual([request])
+    expect(act).toThrow('BP_SIGNING_SECRETS is not set')
   })
 
   it.for([

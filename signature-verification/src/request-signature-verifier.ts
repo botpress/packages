@@ -147,9 +147,10 @@ class RequestSignatureVerifier implements Disposable {
 
     const cryptoKey = await cryptoKeyPromise
     const payloadBytes = this._textEncoder.encode(payload)
-    const signatureBytes = this._base64urlToBytes(expectedHash)
 
     try {
+      const signatureBytes = this._base64urlToBytes(expectedHash)
+
       return await globalThis.crypto.subtle.verify('HMAC', cryptoKey, signatureBytes, payloadBytes)
     } catch {
       return false
